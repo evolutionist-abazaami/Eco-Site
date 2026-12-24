@@ -52,6 +52,20 @@ export const api = {
   delete: (path: string) => json<void>('DELETE', path),
 }
 
+const PIECE = 4 * 1024 * 1024
+
+/** Upload a dataset. Large files go in pieces, because some hosts limit the size of one request. */
+export async function uploadDataset<T>(form: FormData): Promise<T> {
+  const file = form.get('file')
+  if (file instanceof File && file.size > PIECE) {
+    const id = crypto.randomUUID(), parts = Math.ceil(file.size / PIECE)
+    if (parts > 100) throw new ApiError(413, 'The file is larger than 400 MB.')
+    for (let i = 0; i < parts; i++) await send(`/datasets/upload-parts/${id}/${i}`, { method: 'PUT', body: file.slice(i * PIECE, (i + 1) * PIECE), headers: { 'Content-Type': 'application/octet-stream' } })
+    form.delete('file'); form.set('upload_id', id); form.set('parts', String(parts)); form.set('filename', file.name)
+  }
+  return json<T>('POST', '/datasets/upload', form)
+}
+
 export function saveBlob(blob: Blob, name: string) {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name })
   a.click()

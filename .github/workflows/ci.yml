@@ -4,7 +4,7 @@ permissions: { contents: read }
 jobs:
   backend:
     runs-on: ubuntu-latest
-    strategy: { matrix: { suite: [tests/test_ahp.py tests/test_engine.py tests/test_open_data.py, tests/test_api_core.py, tests/test_api_analysis.py] } }
+    strategy: { matrix: { suite: [tests/test_ahp.py tests/test_engine.py tests/test_open_data.py tests/test_hosting.py, tests/test_api_core.py, tests/test_api_analysis.py] } }
     services:
       postgres:
         image: postgis/postgis:16-3.5

@@ -41,7 +41,7 @@ def write_tif(path: Path, bands: dict[str, np.ndarray], grid: Grid, dtype: str, 
 
 
 def read_bands(path: Path) -> tuple[dict[str, np.ndarray], rasterio.Affine, rasterio.CRS]:
-    with rasterio.open(path) as src:
+    with rasterio.open(storage.fetch(path)) as src:
         return {n: src.read(k) for k, n in enumerate(src.descriptions, 1)}, src.transform, src.crs
 
 
@@ -77,7 +77,7 @@ def execute(analysis_id: uuid.UUID, user_id: uuid.UUID) -> None:
         specs = []
         for c in cfg["criteria"]:
             d = c["dataset"]
-            source = storage.path(d["processed_key"])
+            source = storage.fetch(storage.path(d["processed_key"]))
             if not source.exists():
                 raise EngineError(f"The dataset for {c['name']} has been deleted.")
             if storage.sha256(d["processed_key"]) != d["processed_sha256"]:
@@ -108,6 +108,7 @@ def save(analysis_id, user_id, cfg: dict, r: Result, seconds: float) -> None:
     write_tif(out / "raw.tif", r.raw, r.grid, "float32", np.nan, **tags)
     write_tif(out / "scores.tif", r.scores, r.grid, "float32", np.nan, **tags)
     write_tif(out / "masks.tif", {"study_area": r.grid.mask, "excluded": r.excluded, **r.exclusions}, r.grid, "uint8", None)
+    storage.publish(f"analyses/{analysis_id}")
 
     geoms = [c["geometry"] for c in r.candidates]
     lonlat = gpd.GeoSeries(geoms, crs=r.grid.crs).to_crs(4326) if geoms else []
@@ -139,7 +140,7 @@ def save(analysis_id, user_id, cfg: dict, r: Result, seconds: float) -> None:
 def inspect_point(analysis: Analysis, lon: float, lat: float) -> dict:
     """Explain one location: raw values, scores, contributions and exclusions."""
     out = folder(analysis.id)
-    with rasterio.open(out / "suitability.tif") as src:
+    with rasterio.open(storage.fetch(out / "suitability.tif")) as src:
         xs, ys = rasterio.warp.transform("EPSG:4326", src.crs, [lon], [lat])
         row, col = src.index(xs[0], ys[0])
         if not (0 <= row < src.height and 0 <= col < src.width):
@@ -147,7 +148,7 @@ def inspect_point(analysis: Analysis, lon: float, lat: float) -> dict:
     window = rasterio.windows.Window(col, row, 1, 1)
 
     def pixel(name: str) -> dict[str, float | None]:
-        with rasterio.open(out / name) as src:
+        with rasterio.open(storage.fetch(out / name)) as src:
             values = src.read(window=window)[:, 0, 0]
             return {n: (float(v) if np.isfinite(v) else None) for n, v in zip(src.descriptions, values)}
 
@@ -201,6 +202,7 @@ def scenario(analysis: Analysis, run_id: uuid.UUID, weights: dict[str, float]) -
     out = folder(analysis.id) / "sensitivity" / str(run_id)
     write_tif(out / "classes.tif", {"classes": classes}, grid, "uint8", mcda.NODATA_CLASS, CLASS_COLORMAP)
     write_tif(out / "difference.tif", {"difference": difference}, grid, "float32", np.nan)
+    storage.publish(storage.key_of(out))
     scored = mask & ~np.isin(base_classes, (0, mcda.NODATA_CLASS))
     codes = [4, 3, 2, 1]
     change = [[int((scored & (base_classes == a) & (classes == b)).sum()) for b in codes] for a in codes]
@@ -218,7 +220,9 @@ def one_at_a_time(analysis: Analysis, run_id: uuid.UUID, change: float) -> dict:
     runs, instability = sensitivity.one_at_a_time(
         list(scores.values()), [analysis.results["weights"][k] for k in keys], excluded, mask,
         analysis.configuration["processing"]["breaks"], base_classes, change)
-    write_tif(folder(analysis.id) / "sensitivity" / str(run_id) / "instability.tif", {"instability": instability}, grid, "float32", np.nan)
+    out = folder(analysis.id) / "sensitivity" / str(run_id)
+    write_tif(out / "instability.tif", {"instability": instability}, grid, "float32", np.nan)
+    storage.publish(storage.key_of(out))
     finite = instability[np.isfinite(instability)]
     return {"runs": [{**r, "code": keys[r["index"]]} for r in runs],
             "stable_percent": float(100 * (finite == 0).mean()) if finite.size else None,

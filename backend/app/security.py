@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import hashlib
-import time
+import hmac
 import uuid
-from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
@@ -13,6 +12,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -101,17 +101,19 @@ def analysis_or_404(db: Session, analysis_id: uuid.UUID, edit: bool = False, com
 
 
 class RateLimit:
-    """Per-process sliding window for sign-in style endpoints."""
+    """Sliding window for sign-in style endpoints, shared by every API process."""
 
     def __init__(self, limit: int, window: int):
         self.limit, self.window = limit, window
-        self.hits: dict[str, deque] = defaultdict(deque)
 
     def __call__(self, request: Request) -> None:
-        key, t = request.client.host if request.client else "?", time.monotonic()
-        q = self.hits[key]
-        while q and q[0] < t - self.window:
-            q.popleft()
-        if len(q) >= self.limit:
+        # Addresses are personal data, so only a keyed digest is stored, and only for the window.
+        address = request.client.host if request.client else "?"
+        client = hmac.new(settings.secret_key.encode(), address.encode(), "sha256").hexdigest()
+        with session_for(None) as db:
+            db.execute(text("DELETE FROM attempts WHERE at < now() - make_interval(secs => :w)"), {"w": self.window})
+            db.execute(text("INSERT INTO attempts (client) VALUES (:c)"), {"c": client})
+            used = db.scalar(text("SELECT count(*) FROM attempts WHERE client = :c"), {"c": client})
+            db.commit()
+        if used > self.limit:
             raise HTTPException(429, "Too many attempts. Wait a few minutes and try again.")
-        q.append(t)

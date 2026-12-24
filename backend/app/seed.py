@@ -8,7 +8,7 @@ from .services.defaults import CRITERIA
 
 
 def seed(url: str) -> int:
-    engine = create_engine(url)
+    engine = create_engine(url, connect_args=settings.connect_args())
     with engine.begin() as connection:
         added = connection.execute(insert(Criterion).values(CRITERIA).on_conflict_do_nothing(index_elements=["code"])).rowcount
     engine.dispose()

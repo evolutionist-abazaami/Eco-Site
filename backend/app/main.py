@@ -22,13 +22,13 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     stop = threading.Event()
-    if settings.embedded_worker:
+    if settings.embedded_worker and not settings.inline_jobs:
         threading.Thread(target=work_forever, args=(stop,), daemon=True, name="worker").start()
     yield
     stop.set()
 
 
-app = FastAPI(title="Ecosite API", version="1.0.0", lifespan=lifespan, root_path="",
+app = FastAPI(title="Ecosite API", version="1.0.0", lifespan=lifespan, root_path=settings.root_path,
               description="GIS and AHP decision support for municipal solid-waste disposal site assessment. "
                           "Results are preliminary planning outputs, not regulatory approval.")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],
