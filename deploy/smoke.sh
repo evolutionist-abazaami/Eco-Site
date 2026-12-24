@@ -20,8 +20,12 @@ docker compose exec -T api python -m app.make_admin "$EMAIL"
 check "administrator command" 200 "$(code "$URL/api/admin/users" -H "Authorization: Bearer $TOKEN")"
 
 docker compose exec -T db pg_dump -U postgres -Fc ecosite > /tmp/ecosite.dump
-docker compose exec -T db pg_restore --list < /tmp/ecosite.dump | grep -q 'TABLE DATA public analyses'
-echo "ok    database backup"
+COUNTS="SELECT (SELECT count(*) FROM profiles), (SELECT count(*) FROM workspaces), (SELECT count(*) FROM datasets), (SELECT count(*) FROM analyses), (SELECT count(*) FROM candidate_locations), (SELECT count(*) FROM pg_policies)"
+db() { docker compose exec -T db psql -U postgres -d "$1" -Atc "$2"; }
+db postgres "CREATE DATABASE restore_check" > /dev/null
+docker compose exec -T db pg_restore -U postgres -d restore_check --exit-on-error < /tmp/ecosite.dump
+check "backup restores every row and access rule" "$(db ecosite "$COUNTS")" "$(db restore_check "$COUNTS")"
+db postgres "DROP DATABASE restore_check" > /dev/null
 
 LOGIN='{"email":"nobody@example.com","password":"wrong password"}'
 for _ in $(seq 25); do LAST=$(code "$URL/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: 203.0.113.$_" -d "$LOGIN"); done

@@ -38,10 +38,11 @@ API documentation is at http://localhost:8000/docs. To make a registered account
 You need a Linux server with Docker, at least 4 GB of memory, and a domain name that points to it. Open ports 80 and 443.
 
 ```bash
-git clone https://github.com/evolutionist-abazaami/Eco-Site.git && cd Eco-Site
-cp .env.example .env             # fill in the passwords, secret, domain and email settings
-docker compose up --build -d     # PostGIS, migrations, API, analysis worker and web server
+curl -fsSLO https://raw.githubusercontent.com/evolutionist-abazaami/Eco-Site/main/deploy/setup-server.sh
+sudo sh setup-server.sh ecosite.example.org     # your own domain
 ```
+
+This installs Docker if needed, puts Ecosite in `/opt/ecosite`, creates random passwords in `.env` and starts everything. Add your email settings to `.env`, then run `docker compose up -d`. To do it by hand instead, copy `.env.example` to `.env`, fill it in and run `docker compose up --build -d`.
 
 With `SITE_ADDRESS` set to your domain, Caddy gets and renews the HTTPS certificate. To try it on your own computer, leave `SITE_ADDRESS=:80` and open http://localhost.
 
@@ -60,7 +61,17 @@ docker compose exec -T db pg_dump -U postgres -Fc ecosite > ecosite.dump
 docker compose exec -T api tar -cz -C /storage . > storage.tar.gz
 ```
 
-**Before real use:** replace the demonstration datasets and illustrative thresholds with sourced ones, configure email so people can reset passwords, and check that your expected traffic is within the [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/). Run one `api` container: the sign-in limit is counted in memory. Analyses can be scaled with `docker compose up -d --scale worker=2`.
+**Restore** into an empty database (this replaces the current one):
+
+```bash
+docker compose stop api worker
+docker compose exec -T db psql -U postgres -c "DROP DATABASE ecosite WITH (FORCE)" -c "CREATE DATABASE ecosite"
+docker compose exec -T db pg_restore -U postgres -d ecosite < ecosite.dump
+docker compose run --rm -T --no-deps api tar -xz -C /storage < storage.tar.gz
+docker compose up -d
+```
+
+**Before real use:** check the data in the field and get judgments from your own experts, configure email so people can reset passwords, and check that your expected traffic is within the [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/). Run one `api` container: the sign-in limit is counted in memory. Analyses can be scaled with `docker compose up -d --scale worker=2`.
 
 ## Configuration
 
@@ -113,4 +124,29 @@ On Windows, open the folder with a capital drive letter (`C:\`), or Vitest canno
 
 **Create demonstration** builds a workspace for Ejisu Municipal. The boundary is real; all eleven datasets are synthetic and labelled so on screen, in exports and in reports. Replace them on the Datasets and Criteria pages.
 
-Sources of open data to evaluate: ESA WorldCover (land cover; the default codes match), Copernicus DEM (elevation), OpenStreetMap (roads, water, settlements), WorldPop (population), ISRIC SoilGrids (soil) and WDPA (protected areas). Check each licence. Boundary sources are listed in `backend/data/boundaries/SOURCES.md`.
+## Real data
+
+```powershell
+.venv\Scripts\python -m app.open_data you@example.org "Ejisu Municipal"     # any Ghana district; the account must exist
+```
+
+On a server, use `docker compose exec api python -m app.open_data ...`. It takes about two minutes and creates a workspace ready for analysis:
+
+| Used for | Source | Licence |
+|---|---|---|
+| Water, highways, feeder roads, protected areas | OpenStreetMap | ODbL 1.0 |
+| Land cover, settlements | ESA WorldCover 2021 | CC BY 4.0 |
+| Slope | Copernicus DEM GLO-30 | Free with attribution |
+| Population (loaded, not weighted) | WorldPop 2020 | CC BY 4.0 |
+| Soil texture (loaded, not weighted) | ISRIC SoilGrids 2.0 | CC BY 4.0 |
+
+Thresholds and pairwise judgments come from a peer-reviewed study of [Ga South Municipality](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6812205/) (Heliyon, 2019), which cites the Ghana Landfill Guidelines (EPA Ghana, 2002).
+
+Limits to state in any write-up:
+
+- The thresholds were read from the study, not from the guidelines. Check them against the original document.
+- The judgments were made for another municipality, and only five of the study's nine criteria are used.
+- Groundwater, flood risk, geology and faults are **not** assessed, because no suitable open dataset was found or loaded.
+- OpenStreetMap can miss small streams, roads and reserves. The elevation model includes trees and buildings, which adds noise to slope.
+
+Boundary sources are listed in `backend/data/boundaries/SOURCES.md`.

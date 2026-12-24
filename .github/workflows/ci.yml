@@ -4,7 +4,7 @@ permissions: { contents: read }
 jobs:
   backend:
     runs-on: ubuntu-latest
-    strategy: { matrix: { suite: [tests/test_ahp.py tests/test_engine.py, tests/test_api_core.py, tests/test_api_analysis.py] } }
+    strategy: { matrix: { suite: [tests/test_ahp.py tests/test_engine.py tests/test_open_data.py, tests/test_api_core.py, tests/test_api_analysis.py] } }
     services:
       postgres:
         image: postgis/postgis:16-3.5
@@ -29,14 +29,18 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
-      - run: |
-          { echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"; echo "ECOSITE_APP_PASSWORD=$(openssl rand -hex 32)"; echo "ECOSITE_SECRET_KEY=$(openssl rand -hex 32)"; echo HTTPS_PORT=8443; } > .env
-      - run: docker compose up --build --detach --wait --wait-timeout 180 web worker
+      - run: sh deploy/setup-server.sh :80
+        env: { HTTPS_PORT: 8443 } # 443 is taken on this machine
       - run: npm ci
         working-directory: frontend
       - run: npm run test:e2e
         working-directory: frontend
         env: { APP_URL: "http://localhost", BROWSER_CHANNEL: chrome }
+      - name: Open data (depends on outside services, so it cannot fail the build)
+        continue-on-error: true
+        run: |
+          curl -sf http://localhost/api/auth/register -H 'Content-Type: application/json' -d '{"email":"open@example.com","password":"correct horse battery","full_name":"Open"}' -o /dev/null
+          docker compose exec -T api python -m app.open_data open@example.com "Ejisu Municipal"
       - run: sh deploy/smoke.sh
       - name: HTTPS (self-signed for localhost)
         run: |
