@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: |
-          { echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"; echo "ECOSITE_APP_PASSWORD=$(openssl rand -hex 32)"; echo "ECOSITE_SECRET_KEY=$(openssl rand -hex 32)"; } > .env
+          { echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"; echo "ECOSITE_APP_PASSWORD=$(openssl rand -hex 32)"; echo "ECOSITE_SECRET_KEY=$(openssl rand -hex 32)"; echo HTTPS_PORT=8443; } > .env
       - run: docker compose up --build --detach --wait --wait-timeout 180 web worker
       - run: npm ci
         working-directory: frontend
@@ -38,6 +38,10 @@ jobs:
         working-directory: frontend
         env: { APP_URL: "http://localhost", BROWSER_CHANNEL: chrome }
       - run: sh deploy/smoke.sh
+      - name: HTTPS (self-signed for localhost)
+        run: |
+          SITE_ADDRESS=localhost docker compose up --detach --wait web
+          curl -sk --retry 10 --retry-all-errors --retry-delay 1 --fail https://localhost:8443/api/health
       - if: failure()
         run: docker compose ps -a; docker compose logs --tail 80
       - if: always()
