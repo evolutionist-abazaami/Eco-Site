@@ -5,10 +5,17 @@ import type { Criterion, CriterionFields, Exclusion } from './types'
 export const cn = (...v: ClassValue[]) => twMerge(clsx(v))
 export const num = (v: number, digits = 1) => v.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 export const compact = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 })
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 export const pct = (v: number, digits = 1) => `${num(v, digits)}%`
 export const date = (v: string | null) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not stated')
 export const bytes = (v: number) => (v < 1024 ** 2 ? `${num(v / 1024, 0)} KB` : `${num(v / 1024 ** 2)} MB`)
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
+
+/** Map colours by class code. Dark to light separates the classes for colour-blind readers; grey means ruled out. */
+const CLASS_COLORS = ['#B4BCB6', '#D9622F', '#F3C552', '#45A583', '#0B5A40']
+export const classColor = (code: number) => CLASS_COLORS[code] ?? '#fff'
+export const CLASS_LABELS = ['Excluded', 'Unsuitable', 'Marginally suitable', 'Moderately suitable', 'Highly suitable']
+export const SCORE_RAMP = 'linear-gradient(90deg,#D9622F,#F3C552,#A9CF8F,#45A583,#0B5A40)'
 
 export const CATEGORIES: Record<string, { label: string; color: string }> = {
   admin: { label: 'Administrative boundaries', color: '#334155' }, roads: { label: 'Roads', color: '#B45309' },

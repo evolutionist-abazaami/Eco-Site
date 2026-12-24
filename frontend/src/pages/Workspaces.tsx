@@ -7,7 +7,7 @@ import { Alert, Badge, Button, Card, CardHeader, Check, ConfirmButton, DemoBadge
 import { api } from '@/lib/api'
 import { useSession, useWorkspace } from '@/lib/session'
 import type { AdminArea, Member, Workspace, WorkspaceDetail } from '@/lib/types'
-import { cn, errorText, num } from '@/lib/utils'
+import { cn, count, errorText, num } from '@/lib/utils'
 import { DemoButton } from './Dashboard'
 
 export default function Workspaces() {
@@ -17,7 +17,7 @@ export default function Workspaces() {
     <>
       <PageHeader title="Workspaces" description="Each workspace holds one study area with its data, criteria, weights and results." actions={user!.role !== 'viewer' && <><DemoButton /><Button onClick={() => setCreating(true)}><Plus />New workspace</Button></>} />
       <div className="grid items-start gap-6 xl:grid-cols-[320px_1fr]">
-        <Card>{workspaces.length ? <ul className="divide-y divide-line">{workspaces.map((w) => <li key={w.id}><button onClick={() => setWorkspaceId(w.id)} aria-current={w.id === workspaceId} className={cn('w-full px-4 py-3 text-left hover:bg-tint', w.id === workspaceId && 'bg-tint shadow-[inset_3px_0_0_var(--color-secondary)]')}><span className="block font-medium">{w.name}</span><span className="mt-0.5 block text-[13px] text-muted">{w.municipality || 'No study area'}, {w.counts.datasets} datasets, {w.counts.analyses} analyses</span><span className="mt-1.5 flex gap-1.5">{w.is_demo && <DemoBadge />}{w.is_published && <Badge tone="green">Published</Badge>}</span></button></li>)}</ul> : <Empty title="No workspaces yet" />}</Card>
+        <Card>{workspaces.length ? <ul className="divide-y divide-line">{workspaces.map((w) => <li key={w.id}><button onClick={() => setWorkspaceId(w.id)} aria-current={w.id === workspaceId} className={cn('w-full px-4 py-3 text-left hover:bg-tint', w.id === workspaceId && 'bg-tint shadow-[inset_3px_0_0_var(--color-secondary)]')}><span className="block font-medium">{w.name}</span><span className="mt-0.5 block text-[13px] text-muted">{w.municipality || 'No study area'}, {count(w.counts.datasets, 'dataset')}, {count(w.counts.analyses, 'analysis', 'analyses')}</span><span className="mt-1.5 flex gap-1.5">{w.is_demo && <DemoBadge />}{w.is_published && <Badge tone="green">Published</Badge>}</span></button></li>)}</ul> : <Empty title="No workspaces yet" />}</Card>
         {workspaceId && <Detail key={workspaceId} />}
       </div>
       <CreateDialog open={creating} onClose={() => setCreating(false)} />
@@ -55,7 +55,7 @@ function Detail() {
             <Field label="Region" className="min-w-44 flex-1"><Select value={region} onChange={(e) => { setRegion(e.target.value); setArea('') }}><option value="">All regions</option>{regions.map((r) => <option key={r}>{r}</option>)}</Select></Field>
             <Field label="District" className="min-w-52 flex-1"><Select value={area} onChange={(e) => setArea(e.target.value)}><option value="">Choose a district</option>{areas.data?.filter((a) => !region || a.region === region).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
             <Button disabled={!area} busy={boundary.isPending} onClick={() => boundary.mutate({ admin_area_id: area })}>Use district</Button>
-            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line px-4 font-medium focus-within:outline-2 focus-within:outline-secondary hover:bg-tint"><Upload className="size-4" />Upload boundary<input type="file" className="sr-only" accept=".geojson,.json,.zip,.gpkg" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const d = new FormData(); d.append('file', f); boundary.mutate(d) } e.target.value = '' }} /></label>
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-ink/20 px-4 font-semibold transition-colors hover:border-ink/40 focus-within:outline-2 focus-within:outline-secondary hover:bg-tint"><Upload className="size-4" />Upload boundary<input type="file" className="sr-only" accept=".geojson,.json,.zip,.gpkg" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const d = new FormData(); d.append('file', f); boundary.mutate(d) } e.target.value = '' }} /></label>
           </div>}
           {boundary.isError && <Alert tone="error">{errorText(boundary.error)}</Alert>}
           {w.has_study_area && w.can_edit && w.counts.datasets > 0 && <p className="text-[13px] text-muted">If you change the boundary, validate the existing datasets again to check their coverage.</p>}

@@ -12,7 +12,7 @@ from rasterio.warp import Resampling, calculate_default_transform, reproject, tr
 
 from ..engine.mcda import CLASSES
 
-SCORE_RAMP = LinearSegmentedColormap.from_list("score", ["#DC2626", "#F59E0B", "#FDE68A", "#84CC16", "#14532D"])
+SCORE_RAMP = LinearSegmentedColormap.from_list("score", ["#D9622F", "#F3C552", "#A9CF8F", "#45A583", "#0B5A40"])
 RAMPS = {"score": SCORE_RAMP, "difference": colormaps["RdBu"], "instability": colormaps["Purples"],
          "generic": colormaps["viridis"]}
 MAX_SIZE = 1400

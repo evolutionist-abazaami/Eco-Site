@@ -34,7 +34,7 @@ const STYLE: StyleSpecification = {
     draw: { type: 'geojson', data: EMPTY },
   },
   layers: [
-    { id: 'plain', type: 'background', paint: { 'background-color': '#eef2ef' } },
+    { id: 'plain', type: 'background', paint: { 'background-color': '#eaefe7' } },
     ...BASEMAPS.map((b, i) => ({ id: b.id, type: 'raster' as const, source: b.id, layout: { visibility: i ? ('none' as const) : ('visible' as const) } })),
     { id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#14532d', 'fill-opacity': 0.15 } },
     { id: 'draw-line', type: 'line', source: 'draw', paint: { 'line-color': '#14532d', 'line-width': 2.5, 'line-dasharray': [2, 1] } },
@@ -166,41 +166,41 @@ export default function MapView({ layers, fit, legend, title = 'Ecosite map', de
     const c = Object.assign(document.createElement('canvas'), { width: src.width, height: src.height + foot + 34 * k }), g = c.getContext('2d')!
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
     g.drawImage(src, 0, 34 * k)
-    g.fillStyle = '#17251d'; g.font = `600 ${15 * k}px Inter, sans-serif`; g.fillText(title, 12 * k, 22 * k, wide)
-    if (demo) { g.fillStyle = '#fcd34d'; g.fillRect(12 * k, 44 * k, 176 * k, 24 * k); g.fillStyle = '#451a03'; g.font = `700 ${13 * k}px Inter, sans-serif`; g.fillText('DEMONSTRATION DATA', 20 * k, 61 * k, 160 * k); g.fillStyle = '#17251d' }
+    g.fillStyle = '#10201a'; g.font = `600 ${15 * k}px "Mona Sans Variable", sans-serif`; g.fillText(title, 12 * k, 22 * k, wide)
+    if (demo) { g.fillStyle = '#fcd34d'; g.fillRect(12 * k, 44 * k, 176 * k, 24 * k); g.fillStyle = '#451a03'; g.font = `700 ${13 * k}px "Mona Sans Variable", sans-serif`; g.fillText('DEMONSTRATION DATA', 20 * k, 61 * k, 160 * k); g.fillStyle = '#10201a' }
     const x = c.width - 26 * k, y = c.height - foot - 70 * k // north arrow
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8 * k, y + 24 * k); g.lineTo(x, y + 18 * k); g.lineTo(x - 8 * k, y + 24 * k); g.fill(); g.fillText('N', x - 5 * k, y - 5 * k)
     const lat = map.current!.getCenter().lat, mpp = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** map.current!.getZoom())
     const metres = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50].find((v) => v / mpp < 140) ?? 20, top = c.height - foot
-    g.font = `${11 * k}px Inter, sans-serif`
+    g.font = `${11 * k}px "Mona Sans Variable", sans-serif`
     g.fillRect(12 * k, top + 16 * k, (metres / mpp) * k, 4 * k); g.fillText(metres >= 1000 ? `${metres / 1000} km` : `${metres} m`, 16 * k + (metres / mpp) * k, top + 22 * k)
-    items.forEach((it, i) => { const cx = (12 + (i % columns) * 165) * k, cy = top + (32 + Math.floor(i / columns) * 20) * k; g.fillStyle = it.color; g.fillRect(cx, cy, 12 * k, 12 * k); g.fillStyle = '#17251d'; g.fillText(it.label, cx + 17 * k, cy + 10 * k, 140 * k) })
-    g.fillStyle = '#64748b'; g.fillText(BASEMAPS.find((b) => b.id === basemap)?.attribution ?? '', 12 * k, c.height - 20 * k, wide); g.fillText('Web Mercator (EPSG:3857). Preliminary planning output.', 12 * k, c.height - 6 * k, wide)
+    items.forEach((it, i) => { const cx = (12 + (i % columns) * 165) * k, cy = top + (32 + Math.floor(i / columns) * 20) * k; g.fillStyle = it.color; g.fillRect(cx, cy, 12 * k, 12 * k); g.fillStyle = '#10201a'; g.fillText(it.label, cx + 17 * k, cy + 10 * k, 140 * k) })
+    g.fillStyle = '#55655c'; g.fillText(BASEMAPS.find((b) => b.id === basemap)?.attribution ?? '', 12 * k, c.height - 20 * k, wide); g.fillText('Web Mercator (EPSG:3857). Preliminary planning output.', 12 * k, c.height - 6 * k, wide)
     const a = Object.assign(document.createElement('a'), { href: c.toDataURL('image/png'), download: `${demo ? 'DEMO_' : ''}ecosite-map.png` }); a.click()
   }, [basemap, legend, title, demo])
 
   const toolButton = (t: Tool, Icon: typeof Ruler, label: string) => <Button variant={tool === t ? 'primary' : 'ghost'} size="icon" title={label} aria-label={label} aria-pressed={tool === t} onClick={() => choose(t)}><Icon /></Button>
   return (
-    <div ref={wrap} className={cn('relative overflow-hidden rounded-lg border border-line bg-tint', className)}>
+    <div ref={wrap} className={cn('relative overflow-hidden rounded-2xl border border-line bg-tint', className)}>
       <div ref={box} className="size-full" role="application" aria-label={title} />
       {failed && <p className="absolute inset-0 grid place-items-center p-6 text-center text-muted">This browser cannot display the map because WebGL is unavailable.</p>}
-      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface p-1 shadow-sm">
+      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1 rounded-xl bg-surface p-1 shadow-md ring-1 ring-ink/5">
         {tools && <>{toolButton('distance', Ruler, 'Measure distance')}{toolButton('area', Square, 'Measure area')}</>}
         {onPolygon && toolButton('polygon', Hexagon, 'Draw a polygon')}
-        <select aria-label="Basemap" className="h-8 rounded px-2 text-[13px]" value={basemap} onChange={(e) => setBasemap(e.target.value)}>{BASEMAPS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}<option value="none">No basemap</option></select>
+        <select aria-label="Basemap" className="h-8 rounded-lg px-2 text-[13px] hover:bg-tint" value={basemap} onChange={(e) => setBasemap(e.target.value)}>{BASEMAPS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}<option value="none">No basemap</option></select>
         {tools && <>
           <Button variant="ghost" size="icon" title="Fullscreen" aria-label="Fullscreen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : wrap.current?.requestFullscreen())}><Maximize /></Button>
           <Button variant="ghost" size="icon" title="Export map image" aria-label="Export map image" onClick={exportPng}><Download /></Button>
         </>}
       </div>
-      {tool !== 'none' && <div role="status" className="absolute top-16 left-3 flex items-center gap-1 rounded-md border border-line bg-surface py-1 pr-1 pl-3 shadow-sm">
-        <span className="mr-2 font-medium tabular-nums">{measure(points, tool)}</span>
+      {tool !== 'none' && <div role="status" className="absolute top-16 left-3 flex items-center gap-1 rounded-xl bg-surface shadow-md ring-1 ring-ink/5 py-1 pr-1 pl-3">
+        <span className="mr-2 font-medium">{measure(points, tool)}</span>
         <Button variant="ghost" size="icon" aria-label="Undo last point" disabled={!points.length} onClick={() => setPoints((p) => p.slice(0, -1))}><Undo2 /></Button>
         <Button variant="ghost" size="icon" aria-label="Clear" onClick={() => setPoints([])}><Trash2 /></Button>
         {tool === 'polygon' && <Button size="sm" disabled={points.length < 3} onClick={finish}><Check />Use this area</Button>}
       </div>}
-      {!!legend?.length && <div className="absolute right-3 bottom-8 max-h-[45%] overflow-y-auto rounded-md border border-line bg-surface px-3 py-2 text-xs shadow-sm"><p className="mb-1 font-semibold">Legend</p><ul className="space-y-1">{legend.map((l) => <li key={l.label} className="flex items-center gap-2"><span className="size-3 rounded-[2px]" style={{ background: l.color }} />{l.label}</li>)}</ul></div>}
-      {demo && <div className="absolute bottom-12 left-3 rounded bg-amber-300 px-2 py-1 text-xs font-bold text-amber-950">DEMONSTRATION DATA</div>}
+      {!!legend?.length && <div className="absolute right-3 bottom-8 max-h-[45%] overflow-y-auto rounded-xl bg-surface px-3.5 py-2.5 text-xs shadow-md ring-1 ring-ink/5"><p className="mb-1 font-semibold">Legend</p><ul className="space-y-1">{legend.map((l) => <li key={l.label} className="flex items-center gap-2"><span className="size-3 rounded-[2px]" style={{ background: l.color }} />{l.label}</li>)}</ul></div>}
+      {demo && <div className="absolute bottom-12 left-3 rounded-md bg-amber-300 px-2 py-1 text-xs font-bold text-amber-950">DEMONSTRATION DATA</div>}
       {children}
     </div>
   )

@@ -1,27 +1,48 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/mona-sans/wdth.css';
 
 @theme {
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-sans: 'Mona Sans Variable', system-ui, sans-serif;
   --color-primary: #14532d;
-  --color-secondary: #16a34a;
-  --color-accent: #84cc16;
-  --color-canvas: #f8faf8;
+  --color-deep: #0d3a22;
+  --color-secondary: #1f7a4d;
+  --color-accent: #c4e85a;
+  --color-canvas: #f3f5f0;
   --color-surface: #ffffff;
-  --color-ink: #17251d;
-  --color-muted: #64748b;
-  --color-line: #dfe7e1;
-  --color-tint: #edf4ef;
-  --color-danger: #b91c1c;
+  --color-ink: #10201a;
+  --color-muted: #55655c;
+  --color-line: #dbe1d8;
+  --color-tint: #eaefe7;
+  --color-danger: #b3301c;
 }
 
 @layer base {
   body { @apply bg-canvas font-sans text-sm text-ink antialiased; }
-  button:not(:disabled), select, [role='button'] { cursor: pointer; }
+  button:not(:disabled), select:not(:disabled), [role='button'] { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-secondary); outline-offset: 2px; }
-  h1, h2, h3 { text-wrap: balance; }
-  table { font-variant-numeric: tabular-nums; }
+  ::selection { background: var(--color-accent); color: var(--color-ink); }
+  /* Mona Sans has a width axis: headings run wide, table heads and data labels run narrow. */
+  h1, h2, h3 { text-wrap: balance; font-stretch: 112%; }
+  th { font-stretch: 88%; }
+  th + th, td + td { padding-left: 0.75rem; }
+  input[type='range'], input[type='checkbox'], input[type='radio'] { accent-color: var(--color-primary); }
 }
+
+@utility wide { font-stretch: 118%; }
+@utility narrow { font-stretch: 86%; }
+@utility display { font-stretch: 118%; font-weight: 680; letter-spacing: -0.035em; line-height: 1.02; }
+
+/* Outside the layers so that they win over padding utilities. */
+.card-head + .p-5 { padding-top: 0.5rem; }
+select:not(.bare) {
+  appearance: none;
+  padding-right: 2.1rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2355655c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.500 6.500 3.500 3.500 3.500-3.500'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+}
+
+select.bare { appearance: none; text-align: center; text-align-last: center; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

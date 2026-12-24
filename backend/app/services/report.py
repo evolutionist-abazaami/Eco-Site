@@ -34,7 +34,7 @@ from shapely.geometry import shape
 from ..engine.mcda import CLASSES
 from .runner import folder, read_bands
 
-GREEN, INK, MUTED = colors.HexColor("#14532D"), colors.HexColor("#17251D"), colors.HexColor("#64748B")
+GREEN, INK, MUTED = colors.HexColor("#14532D"), colors.HexColor("#10201A"), colors.HexColor("#55655C")
 BASE = ParagraphStyle("base", fontName="Helvetica", fontSize=9.5, leading=14, textColor=INK, alignment=TA_LEFT, spaceAfter=6)
 H1 = ParagraphStyle("h1", BASE, fontName="Helvetica-Bold", fontSize=15, leading=19, textColor=GREEN, spaceBefore=12, spaceAfter=6, keepWithNext=1)
 CELL = ParagraphStyle("cell", BASE, fontSize=8, leading=10, spaceAfter=0)
@@ -52,10 +52,10 @@ def p(value, style=BASE) -> Paragraph:
 
 def table(rows: list[list], widths=None, header=True) -> Table:
     t = Table([[c if isinstance(c, Paragraph) else p(c, CELL) for c in r] for r in rows], colWidths=widths, repeatRows=int(header))
-    style = [("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D5DED8")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    style = [("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#DBE1D8")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
              ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
     if header:
-        style.append(("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E6F0E9")))
+        style.append(("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EAEFE7")))
     t.setStyle(TableStyle(style))
     return t
 
@@ -72,7 +72,7 @@ def suitability_map(analysis, candidates: list) -> io.BytesIO:
     ax.imshow(data, extent=extent, cmap=ListedColormap([CLASSES[c][2] for c in codes]),
               norm=BoundaryNorm(np.arange(-0.5, 5), 5), interpolation="nearest")
     area = gpd.GeoSeries([shape(analysis.configuration["study_area"])], crs=4326).to_crs(crs.to_wkt())
-    area.boundary.plot(ax=ax, color="#17251D", linewidth=1)
+    area.boundary.plot(ax=ax, color="#10201A", linewidth=1)
     if candidates:
         shapes = gpd.GeoSeries([shape(c.geom) for c in candidates], crs=4326).to_crs(crs.to_wkt())
         shapes.boundary.plot(ax=ax, color="black", linewidth=0.7)
@@ -157,7 +157,7 @@ def build(analysis, workspace, candidates: list, sensitivity: list, title: str, 
     ahp, stats, names = cfg["ahp"], res["statistics"], {c["code"]: c["name"] for c in cfg["criteria"]}
     units = {c["code"]: f" ({c['unit']})" if c["unit"] else "" for c in cfg["criteria"]}
     s: list = [
-        Paragraph("ECOSITE", ParagraphStyle("brand", BASE, fontName="Helvetica-Bold", fontSize=12, textColor=colors.HexColor("#16A34A"))),
+        Paragraph("ECOSITE", ParagraphStyle("brand", BASE, fontName="Helvetica-Bold", fontSize=12, textColor=colors.HexColor("#14532D"))),
         p(title, ParagraphStyle("title", H1, fontSize=22, leading=27, spaceBefore=2)),
         p(", ".join(v for v in (workspace.municipality or workspace.name, workspace.region, workspace.country) if v) + ". "
           f"Analysis completed {analysis.completed_at:%d %B %Y}. Report generated {datetime.now():%d %B %Y}.", SMALL)]
