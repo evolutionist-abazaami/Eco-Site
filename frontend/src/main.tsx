@@ -7,8 +7,6 @@ import Layout from './components/Layout'
 import { Loading } from './components/ui'
 import { ApiError } from './lib/api'
 import { SessionProvider } from './lib/session'
-import { ForgotPassword, Login, Register } from './pages/Auth'
-import Landing from './pages/Landing'
 
 const page = {
   dashboard: lazy(() => import('./pages/Dashboard')), workspaces: lazy(() => import('./pages/Workspaces')), map: lazy(() => import('./pages/Explorer')),
@@ -16,6 +14,8 @@ const page = {
   analysis: lazy(() => import('./pages/Analysis')), results: lazy(() => import('./pages/Results')), reports: lazy(() => import('./pages/Reports')),
   settings: lazy(() => import('./pages/Settings')), admin: lazy(() => import('./pages/Admin')),
 }
+const Landing = lazy(() => import('./pages/Landing')), auth = () => import('./pages/Auth')
+const Login = lazy(() => auth().then((m) => ({ default: m.Login }))), Register = lazy(() => auth().then((m) => ({ default: m.Register }))), ForgotPassword = lazy(() => auth().then((m) => ({ default: m.ForgotPassword })))
 const ResultDetail = lazy(() => import('./pages/ResultDetail'))
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } } })
 

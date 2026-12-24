@@ -9,11 +9,11 @@ SCORE_MIN, SCORE_MAX = 1.0, 5.0
 NODATA_CLASS = 255
 # Checked for red-green colour-vision separation between neighbouring classes.
 CLASSES = {
-    4: ("highly_suitable", "Highly suitable", "#15803D"),
-    3: ("moderately_suitable", "Moderately suitable", "#A3E635"),
-    2: ("marginally_suitable", "Marginally suitable", "#EA8A00"),
-    1: ("unsuitable", "Unsuitable", "#C81E1E"),
-    0: ("excluded", "Excluded", "#5B1212"),
+    4: ("highly_suitable", "Highly suitable", "#0B5A40"),
+    3: ("moderately_suitable", "Moderately suitable", "#45A583"),
+    2: ("marginally_suitable", "Marginally suitable", "#F3C552"),
+    1: ("unsuitable", "Unsuitable", "#D9622F"),
+    0: ("excluded", "Excluded", "#B4BCB6"),
 }
 DEFAULT_BREAKS = [2.0, 3.0, 4.0]
 

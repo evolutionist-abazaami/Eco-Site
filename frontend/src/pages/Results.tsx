@@ -1,15 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { ClassStrip } from '@/components/Classes'
 import { Alert, buttonClass, Card, DemoBadge, Empty, Loading, PageHeader, StatusBadge, useTitle } from '@/components/ui'
 import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import type { AnalysisSummary, Statistics } from '@/lib/types'
+import type { AnalysisSummary } from '@/lib/types'
 import { date, errorText, num } from '@/lib/utils'
-
-/** One bar showing the share of each class, with every value in its tooltip. */
-export function ClassStrip({ s }: { s: Statistics }) {
-  return <div className="flex h-3 gap-0.5 overflow-hidden rounded-sm" role="img" aria-label={s.classes.map((c) => `${c.label} ${num(c.percent)}%`).join(', ')}>{s.classes.filter((c) => c.cells).map((c) => <span key={c.key} title={`${c.label}: ${num(c.percent)}%`} style={{ width: `${c.percent}%`, background: c.color }} />)}</div>
-}
 
 export default function ResultsPage() {
   useTitle('Results')
