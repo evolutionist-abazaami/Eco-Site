@@ -96,7 +96,7 @@ def create(db, user, body: WorkspaceIn, **extra) -> Workspace:
     ws = Workspace(owner_id=user.id, **body.model_dump(), **extra)
     db.add(ws)
     db.flush()
-    for c in db.scalars(select(Criterion).where(Criterion.is_active)):
+    for c in db.scalars(select(Criterion)):  # inactive ones too, so that a team can switch them on
         db.add(WorkspaceCriterion(workspace_id=ws.id, criterion_id=c.id, **{k: getattr(c, k) for k in CRITERION_COLUMNS}))
     audit(db, "workspace.created", "workspace", ws.id, name=ws.name)
     return ws
@@ -136,7 +136,7 @@ def create_demo(db: Db, user: Analyst):
             for c in criteria:
                 if c.dataset_category == layer["category"]:
                     c.dataset_id = d.id
-    weighted = [c.code for c in criteria if c.criterion_type != "constraint"]
+    weighted = [c.code for c in criteria if c.criterion_type != "constraint" and c.is_active]
     matrix = demo.comparison_matrix(weighted)
     db.add(AHPConfiguration(workspace_id=ws.id, created_by=user.id, name="Demonstration weights", criteria_codes=weighted,
                             matrix=matrix, method="eigenvector", results=ahp.calculate(matrix).to_dict(),

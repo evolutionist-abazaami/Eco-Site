@@ -4,7 +4,7 @@ import pytest
 import rasterio
 from affine import Affine
 from pyproj import Transformer
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Point, box
 from shapely.ops import transform as shp_transform
 
 from app.engine import grid as g
@@ -83,6 +83,19 @@ def test_distance_in_metres():
 def test_distance_without_features_is_an_error():
     with pytest.raises(g.EngineError, match="No features"):
         g.distance(gpd.GeoDataFrame(geometry=[], crs=UTM), g.make_grid(AREA, 50))
+
+
+def test_distance_counts_features_beyond_the_grid(tmp_path):
+    grid = g.make_grid(AREA, 50)
+    west, south, _, north = grid.bounds
+    y = (south + north) / 2
+    path = tmp_path / "far.gpkg"
+    gpd.GeoDataFrame(geometry=[Point(west - 4000, y)], crs=UTM).to_file(path)
+    row, col = grid.height // 2, 10
+    want = 4000 + 10.5 * 50
+    assert g.distance_to(path, grid, 6000)[row, col] == pytest.approx(want, abs=60)  # seen by looking further
+    assert g.distance_to(path, grid, 0)[row, col] == pytest.approx(want, abs=60)     # far away, interpolated
+    assert g.distance_to(path, grid, 0).shape == grid.shape
 
 
 def test_slope_of_a_plane():

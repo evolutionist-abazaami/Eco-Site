@@ -11,11 +11,12 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import rasterio
+import shapely
 from affine import Affine
 from pyproj import CRS
 from rasterio.features import rasterize
 from rasterio.warp import Resampling, calculate_default_transform, reproject
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, map_coordinates
 from shapely.geometry.base import BaseGeometry
 
 MAX_CELLS = 25_000_000
@@ -125,6 +126,43 @@ def distance(frame: gpd.GeoDataFrame, grid: Grid) -> np.ndarray:
     if not hit.any():
         raise EngineError("No features fall in or near the study area, so distance cannot be calculated.")
     return distance_transform_edt(~hit, sampling=grid.resolution).astype("float32")
+
+
+MAX_REACH_M = 25_000
+
+
+def distance_to(path: str | Path, grid: Grid, reach_m: float = 0) -> np.ndarray:
+    """Distance to a dataset's features, looking ``reach_m`` beyond the grid.
+
+    A class such as "2 to 20 km" is only right if features that far away are counted.
+    """
+    frame = gpd.read_file(path)
+    if frame.crs is None:
+        raise EngineError(f"{Path(path).name} has no coordinate reference system.")
+    frame = frame[frame.geometry.notna() & ~frame.geometry.is_empty].to_crs(grid.crs)
+    if frame.empty:
+        raise EngineError("The dataset has no features, so distance cannot be calculated.")
+    n = int(np.ceil(min(reach_m, MAX_REACH_M) / grid.resolution))
+    while n and (grid.width + 2 * n) * (grid.height + 2 * n) > MAX_CELLS:
+        n //= 2
+    t = grid.transform @ Affine.translation(-n, -n)
+    wide = Grid(grid.crs, t, grid.width + 2 * n, grid.height + 2 * n, grid.resolution,
+                np.zeros((0, 0), dtype=bool), grid.study_area_m2)
+    west, south, east, north = wide.bounds
+    near = frame.cx[west:east, south:north]
+    if not near.empty and presence(near, wide).any():
+        return distance(near, wide)[n:n + grid.height, n:n + grid.width].copy()
+    return far_distance(frame, grid)
+
+
+def far_distance(frame: gpd.GeoDataFrame, grid: Grid, step_m: float = 500) -> np.ndarray:
+    """Distance to features that all lie well outside the grid, sampled coarsely and interpolated."""
+    k = max(1, int(step_m / grid.resolution))
+    rows, cols = np.arange(0, grid.height + k, k), np.arange(0, grid.width + k, k)
+    x, y = np.meshgrid(grid.transform.c + (cols + 0.5) * grid.transform.a, grid.transform.f + (rows + 0.5) * grid.transform.e)
+    coarse = shapely.distance(shapely.points(x, y), frame.union_all())
+    at = np.meshgrid(np.arange(grid.height) / k, np.arange(grid.width) / k, indexing="ij")
+    return map_coordinates(coarse, at, order=1).astype("float32")
 
 
 def attribute_raster(frame: gpd.GeoDataFrame, attribute: str, grid: Grid) -> tuple[np.ndarray, list[str] | None]:

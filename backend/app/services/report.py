@@ -201,8 +201,8 @@ def build(analysis, workspace, candidates: list, sensitivity: list, title: str, 
     g = res["grid"]
     s += [p("GIS method", H1),
           p(f"All layers were reprojected to {g['crs_name']} ({g['crs']}) and aligned to a {g['resolution_m']:g} m grid of "
-            f"{g['width']} x {g['height']} cells. Features up to {cfg['processing']['buffer_m']:g} m outside the boundary were included. "
-            "Distances are Euclidean. Slope uses Horn's method. Each criterion was converted to a 1-5 score and combined by "
+            f"{g['width']} x {g['height']} cells. Features up to {cfg['processing']['buffer_m']:g} m outside the boundary were included, "
+            "and further for distances whose thresholds need it. Distances are Euclidean. Slope uses Horn's method. Each criterion was converted to a 1-5 score and combined by "
             "weighted linear combination, S = sum(w x), where w is the AHP weight and x the score. Any exclusion rule overrides "
             "the score. Cells with a missing value are reported as No data."),
           p("Environmental constraints", H1)]

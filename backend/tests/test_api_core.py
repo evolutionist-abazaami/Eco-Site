@@ -178,6 +178,8 @@ def test_bad_files_are_reported(ana, ws, tmp_path):
     assert "unreadable" in codes(inspect(ana, ws, "r.geojson", b"{"))
     assert "no_geometry" in codes(inspect(ana, ws, "r.csv", b"a,b\n1,2\n"))
     assert "outside_study_area" in codes(inspect(ana, ws, "far.csv", b"lat,lon\n50,10\n"))
+    near = inspect(ana, ws, "near.csv", b"lat,lon\n6.715,-1.75\n")  # an airport beside the district still matters
+    assert near["status"] == "ready" and "only_nearby" in codes(near)
     assert "bad_coordinates" in codes(inspect(ana, ws, "far.csv", b"lat,lon\n6.6,\n"))
     d = inspect(ana, ws, "a.csv", b"lat,lon\n6.65,-1.55\n", required_attribute="texture")
     assert d["status"] == "invalid" and "missing_attribute" in codes(d)
@@ -213,7 +215,7 @@ def test_raster(ana, ws, tmp_path):
 # Criteria and AHP ----------------------------------------------------------
 def test_criteria(ana, ws, account):
     rows = ana.get(f"/workspaces/{ws['id']}/criteria", 200)
-    assert len(rows) == 12 and {r["justification_status"] for r in rows} == {"illustrative"}
+    assert len(rows) == 13 and {r["justification_status"] for r in rows} == {"illustrative", "literature"}
     c = next(r for r in rows if r["code"] == "road_distance")
     url = f"/workspaces/{ws['id']}/criteria/{c['id']}"
     body = {k: v for k, v in c.items() if k not in ("id", "code", "workspace_id", "weight", "sort_order")}

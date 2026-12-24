@@ -120,7 +120,9 @@ docker compose up -d
 
 Every analysis stores its complete configuration, dataset checksums and output checksums.
 
-**The default thresholds are illustrative.** They are not taken from any regulation. Replace each one and record its source; the interface and reports flag it until you do.
+**Default thresholds.** Seven of the thirteen default criteria (water, slope, settlements, roads, protected areas, flood and airports) take their thresholds from the Ga South study or the World Bank guidance [listed below](#real-data). Soil, groundwater and land cover are illustrative, and elevation, population and accessibility start switched off because other criteria already cover them. The interface and reports flag every illustrative threshold until you record a source.
+
+`python -m app.seed` can be run again after an update. It refreshes default criteria that still carry the original placeholder note and leaves the ones you have edited. Existing workspaces never change.
 
 ## Structure
 
@@ -146,31 +148,41 @@ On Windows, open the folder with a capital drive letter (`C:\`), or Vitest canno
 
 ## Demonstration data
 
-**Create demonstration** builds a workspace for Ejisu Municipal. The boundary is real; all eleven datasets are synthetic and labelled so on screen, in exports and in reports. Replace them on the Datasets and Criteria pages.
+**Create demonstration** builds a workspace for Ejisu Municipal. The boundary is real; all of its datasets are synthetic and labelled so on screen, in exports and in reports. Replace them on the Datasets and Criteria pages.
 
 ## Real data
 
 ```powershell
-.venv\Scripts\python -m app.open_data you@example.org "Ejisu Municipal"     # any Ghana district; the account must exist
+.venv\Scripts\python -m app.open_data you@example.org "Ejisu Municipal"
+.venv\Scripts\python -m app.open_data you@example.org "Sunyani Municipal"     # any Ghana district; the account must exist
 ```
 
-On a server, use `docker compose exec api python -m app.open_data ...`. It takes about two minutes and creates a workspace ready for analysis:
+On a server, use `docker compose exec api python -m app.open_data ...`. It downloads about 130 MB, takes three to five minutes and creates a workspace ready for analysis:
 
 | Used for | Source | Licence |
 |---|---|---|
-| Water, highways, feeder roads, protected areas | OpenStreetMap | ODbL 1.0 |
-| Land cover, settlements | ESA WorldCover 2021 | CC BY 4.0 |
+| Rivers, roads, railways, airports, protected areas, small settlements | OpenStreetMap, [Geofabrik](https://download.geofabrik.de/africa/ghana.html) extract | ODbL 1.0 |
+| Streams that OpenStreetMap misses | Modelled from Copernicus DEM GLO-30 where 10 km² or more drains through a point | Free with attribution |
+| Flood-prone land | [JRC river flood hazard maps](https://source.coop/nlebovits/jrc-glofas), 100-year; [Global Surface Water](https://global-surface-water.appspot.com/) 1984–2021 | CC BY 4.0; free with attribution |
+| Land cover, towns and villages | ESA WorldCover 2021 | CC BY 4.0 |
+| Which towns are urban (5,000 people or more) | WorldPop 2020 | CC BY 4.0 |
 | Slope | Copernicus DEM GLO-30 | Free with attribution |
-| Population (loaded, not weighted) | WorldPop 2020 | CC BY 4.0 |
 | Soil texture (loaded, not weighted) | ISRIC SoilGrids 2.0 | CC BY 4.0 |
 
-Thresholds and pairwise judgments come from a peer-reviewed study of [Ga South Municipality](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6812205/) (Heliyon, 2019), which cites the Ghana Landfill Guidelines (EPA Ghana, 2002).
+Rules come from two publications, and every criterion names the one it uses:
+
+- Scoring thresholds and pairwise judgments: a peer-reviewed study of [Ga South Municipality](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6812205/) (Heliyon, 2019), which cites the Ghana Landfill Guidelines (EPA Ghana, 2002).
+- Flood, protected-area, wetland and airport exclusions: World Bank [Sanitary Landfill Design and Siting Criteria](https://documents1.worldbank.org/curated/en/461871468139209227/pdf/337800rev0Landfillsitingdesign.pdf).
 
 Limits to state in any write-up:
 
-- The thresholds were read from the study, not from the guidelines. Check them against the original document.
-- The judgments were made for another municipality, and only five of the study's nine criteria are used.
-- Groundwater, flood risk, geology and faults are **not** assessed, because no suitable open dataset was found or loaded.
-- OpenStreetMap can miss small streams, roads and reserves. The elevation model includes trees and buildings, which adds noise to slope.
+- The thresholds were read from the study, not from the EPA guidelines. Check them against the original document.
+- The judgments were made for another municipality, and seven of the study's nine criteria are used (six where there is no railway). A [study of Sunyani](https://doi.org/10.4236/gep.2020.811005) exists, but it weights different groups of factors, so its weights cannot be used here.
+- Geology and faults are **not** assessed. Open maps show each district as a single rock unit. Ask the Ghana Geological Survey Authority.
+- Groundwater is **not** assessed. Ask the Water Resources Commission or CSIR for borehole and water-table data.
+- The flood model covers larger rivers only and is not an official flood map. Ask NADMO about local flooding.
+- OpenStreetMap maps no forest reserve in or near Sunyani Municipal. That does not prove there is none. Ask the Forestry Commission.
+- Land 3 to 8 km from a jet airport is not excluded, but the World Bank guidance asks for written permission from the aviation authority.
+- Modelled streams are approximate, and the elevation model includes trees and buildings, which adds noise to slope.
 
 Boundary sources are listed in `backend/data/boundaries/SOURCES.md`.

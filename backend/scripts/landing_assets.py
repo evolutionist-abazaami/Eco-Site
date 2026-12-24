@@ -1,8 +1,8 @@
 """Draw the website's terrain and example map from real files.
 
-``python scripts/landing_assets.py classes.tif elevation.tif statistics.json ../frontend``
+``python scripts/landing_assets.py "Ejisu Municipal" classes.tif elevation.tif statistics.json ../frontend``
 Inputs: an analysis's classes.tif, the elevation dataset used for it, and its statistics.
-Writes public/ejisu-classes.png (pixel value = class code x 40) and src/lib/terrain.json.
+Writes public/ejisu-classes.png (pixel value = class code x 40) and src/lib/districts/ejisu.json.
 """
 import json
 import sys
@@ -17,7 +17,9 @@ from scipy.ndimage import gaussian_filter
 from shapely.geometry import LineString, shape
 from shapely.ops import unary_union
 
-classes_tif, elevation_tif, statistics, frontend = map(Path, sys.argv[1:])
+name = sys.argv[1]
+slug = name.split()[0].lower()
+classes_tif, elevation_tif, statistics, frontend = map(Path, sys.argv[2:])
 MARGIN, STEP, WIDTH = 4200, 60, 1000  # metres around the district, contour grid, drawing width
 stats = json.loads(statistics.read_text())
 
@@ -55,10 +57,10 @@ outline = unary_union([shape(g) for g, _ in shapes(mask, mask=mask == 1, transfo
 outline = max(getattr(outline, "geoms", [outline]), key=lambda g: g.area).simplify(60)
 place = lambda x, y: ((x - X0) * k, (Y1 - y) * k)
 
-with rasterio.open(frontend / "public/ejisu-classes.png", "w", driver="PNG", width=classes.shape[1], height=classes.shape[0], count=1, dtype="uint8") as dst:
+with rasterio.open(frontend / f"public/{slug}-classes.png", "w", driver="PNG", width=classes.shape[1], height=classes.shape[0], count=1, dtype="uint8") as dst:
     dst.write(np.where(classes == 255, 255, classes * 40).astype("uint8"), 1)
-(frontend / "src/lib/terrain.json").write_text(json.dumps({
-    "width": WIDTH, "height": round(h * STEP * k), "minor": "".join(minor), "major": "".join(major),
+(frontend / f"src/lib/districts/{slug}.json").write_text(json.dumps({
+    "name": name, "slug": slug, "width": WIDTH, "height": round(h * STEP * k), "minor": "".join(minor), "major": "".join(major),
     "outline": draw(place(x, y) for x, y in outline.exterior.coords) + "Z",
     "image": [round(v, 1) for v in (*place(west, north), (east - west) * k, (north - south) * k)],
     "date": stats["date"], "area_km2": stats["stats"]["total"]["km2"],

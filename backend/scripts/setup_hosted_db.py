@@ -35,7 +35,7 @@ with engine.connect() as c:
         sys.exit("ecosite_app would bypass row-level security. Stopping.")
 config = Config(str(backend / "alembic.ini"))
 command.upgrade(config, "head")
-print(f"Added {seed(url)} criteria.")
+print(f"Added or updated {seed(url)} criteria.")
 with engine.connect() as c:
     print("PostGIS", c.scalar(text("SELECT extversion FROM pg_extension WHERE extname = 'postgis'")),
           "| policies", c.scalar(text("SELECT count(*) FROM pg_policies WHERE schemaname = 'public'")))

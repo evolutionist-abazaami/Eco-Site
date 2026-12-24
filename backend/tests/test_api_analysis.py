@@ -43,7 +43,7 @@ def done(user, body):
 
 def test_demo_is_labelled_synthetic(user, ws, done):
     data = user.get(f"/datasets?workspace_id={ws['id']}", 200)
-    assert len(data) == 11 and all(d["is_synthetic"] and d["status"] == "ready" and "[SYNTHETIC]" in d["name"] for d in data)
+    assert len(data) == 12 and all(d["is_synthetic"] and d["status"] == "ready" and "[SYNTHETIC]" in d["name"] for d in data)
     assert ws["is_demo"] and done["uses_synthetic"]
 
 
@@ -104,9 +104,9 @@ def test_sensitivity_preserves_baseline(user, done):
     same = user.post(f"{base}/scenario", 201, json={"name": "Same", "weights": done["weights"]})["results"]
     assert same["changed_percent"] == 0 and same["statistics"]["classes"] == done["statistics"]["classes"]
     equal = user.post(f"{base}/scenario", 201, json={"name": "Equal", "weights": dict.fromkeys(done["weights"], 1)})
-    assert equal["results"]["weights"]["slope"] == pytest.approx(0.1) and equal["results"]["changed_percent"] > 0
+    assert equal["results"]["weights"]["slope"] == pytest.approx(1 / len(done["weights"])) and equal["results"]["changed_percent"] > 0
     oat = user.post(f"{base}/one-at-a-time", 201, json={"change": 0.25})
-    assert len(oat["results"]["runs"]) == 20
+    assert len(oat["results"]["runs"]) == 2 * len(done["weights"])
     assert oat["results"]["stable_percent"] + oat["results"]["unstable_percent"] == pytest.approx(100)
     for run, layer in ((equal, "difference"), (equal, "classes"), (oat, "instability")):
         user.get(f"{base}/{run['id']}/layers/{layer}", 200)
@@ -129,7 +129,10 @@ def test_configuration_problems_are_refused(user, ws, body):
     assert "not a constraint" in user.post("/analysis", json={**body, "constraint_codes": ["slope"]}).json()["detail"]
     m = [[1, 9, 1 / 9], [1 / 9, 1, 9], [9, 1 / 9, 1]]
     bad = user.post("/ahp/configurations", 201, json={"workspace_id": ws["id"], "name": "Bad", "matrix": m, "expert_source": "Test",
-                                                      "criteria_codes": ["slope", "soil", "elevation"]})
+                                                      "criteria_codes": ["slope", "soil", "groundwater"]})
+    off = user.post("/ahp/configurations", 201, json={"workspace_id": ws["id"], "name": "Off", "matrix": [[1] * 3] * 3, "expert_source": "Test",
+                                                 "criteria_codes": ["slope", "soil", "elevation"]})
+    assert "inactive" in user.post("/analysis", json={**body, "ahp_configuration_id": off["id"]}).json()["detail"]
     assert "consistency ratio" in user.post("/analysis", json={**body, "ahp_configuration_id": bad["id"]}).json()["detail"]
     user.post("/analysis", 201, json={**body, "ahp_configuration_id": bad["id"], "accept_inconsistent": True})
     c = rows["soil"]
