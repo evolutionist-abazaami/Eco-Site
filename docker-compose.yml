@@ -1,0 +1,67 @@
+name: ecosite
+x-api: &api
+  build: ./backend
+  environment: &env
+    ECOSITE_ENVIRONMENT: production
+    ECOSITE_DATABASE_URL: postgresql+pg8000://ecosite_app:${ECOSITE_APP_PASSWORD:?}@db:5432/ecosite
+    ECOSITE_SECRET_KEY: ${ECOSITE_SECRET_KEY:?}
+    ECOSITE_FRONTEND_URL: ${PUBLIC_URL:-http://localhost}
+    ECOSITE_STORAGE_DIR: /storage
+    ECOSITE_EMBEDDED_WORKER: "false"
+    ECOSITE_SMTP_HOST: ${ECOSITE_SMTP_HOST:-}
+    ECOSITE_SMTP_PORT: ${ECOSITE_SMTP_PORT:-587}
+    ECOSITE_SMTP_USER: ${ECOSITE_SMTP_USER:-}
+    ECOSITE_SMTP_PASSWORD: ${ECOSITE_SMTP_PASSWORD:-}
+    ECOSITE_SMTP_FROM: ${ECOSITE_SMTP_FROM:-}
+  volumes: [storage:/storage]
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_DB: ecosite
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      ECOSITE_APP_PASSWORD: ${ECOSITE_APP_PASSWORD:?}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./deploy/db-init.sql:/docker-entrypoint-initdb.d/20-ecosite.sql:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d ecosite -h 127.0.0.1"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+  migrate:
+    build: ./backend
+    environment:
+      <<: *env
+      ECOSITE_MIGRATION_DATABASE_URL: postgresql+pg8000://postgres:${POSTGRES_PASSWORD:?}@db:5432/ecosite
+    command: sh -c "alembic upgrade head && python -m app.seed"
+    depends_on:
+      db: { condition: service_healthy }
+  api:
+    <<: *api
+    # The port is not published, so only the web service can send requests and forwarded addresses.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --root-path /api --proxy-headers --forwarded-allow-ips "*"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  worker:
+    <<: *api
+    command: python -m app.worker
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_SATELLITE_TILES: ${VITE_SATELLITE_TILES:-}
+        VITE_SATELLITE_ATTRIBUTION: ${VITE_SATELLITE_ATTRIBUTION:-}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: [caddy:/data]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes: { db: {}, storage: {}, caddy: {} }

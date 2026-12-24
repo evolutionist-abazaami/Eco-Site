@@ -1,0 +1,60 @@
+name: CI
+on: { push: { branches: [main] }, pull_request: {} }
+permissions: { contents: read }
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    strategy: { matrix: { suite: [tests/test_ahp.py tests/test_engine.py, tests/test_api_core.py, tests/test_api_analysis.py] } }
+    services:
+      postgres:
+        image: postgis/postgis:16-3.5
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env: # Real PostGIS, unlike the Windows development fallback
+      ECOSITE_DATABASE_URL: postgresql+pg8000://ecosite_app:ecosite_app@127.0.0.1:5432/postgres
+      ECOSITE_MIGRATION_DATABASE_URL: postgresql+pg8000://postgres:postgres@127.0.0.1:5432/postgres
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check app tests
+      - run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c "CREATE ROLE ecosite_app LOGIN PASSWORD 'ecosite_app' NOSUPERUSER NOBYPASSRLS"
+      - run: pytest -q ${{ matrix.suite }}
+  docker: # The whole production stack, used through a real browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: |
+          { echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"; echo "ECOSITE_APP_PASSWORD=$(openssl rand -hex 32)"; echo "ECOSITE_SECRET_KEY=$(openssl rand -hex 32)"; echo HTTPS_PORT=8443; } > .env
+      - run: docker compose up --build --detach --wait --wait-timeout 180 web worker
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend
+        env: { APP_URL: "http://localhost", BROWSER_CHANNEL: chrome }
+      - run: sh deploy/smoke.sh
+      - name: HTTPS (self-signed for localhost)
+        run: |
+          SITE_ADDRESS=localhost docker compose up --detach --wait web
+          curl -sk --retry 10 --retry-all-errors --retry-delay 1 --fail https://localhost:8443/api/health
+      - if: failure()
+        run: docker compose ps -a; docker compose logs --tail 80
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: frontend/e2e/output, if-no-files-found: ignore }
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

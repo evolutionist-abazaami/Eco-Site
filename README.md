@@ -1,2 +1,116 @@
-# Eco-Site
-Ecosite is a web-based geospatial decision-support platform that uses GIS, environmental datasets and Multi-Criteria Decision Analysis (MCDA) to identify, evaluate and visualize potentially suitable locations for municipal solid-waste disposal facilities in Ghana.
+# Ecosite
+
+**Smarter Spatial Decisions for Sustainable Waste Management.**
+
+Ecosite is a web-based GIS decision-support platform for assessing where municipal solid-waste disposal facilities could be sited in Ghana. It combines spatial datasets with the Analytic Hierarchy Process (AHP) and a weighted linear combination, and explains why each location received its score.
+
+> Results are preliminary planning outputs. They are not regulatory approval or permission to construct a disposal facility.
+
+## Run it on Windows (no administrator rights)
+
+You need Python 3.12 and Node 24.
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+copy .env.example .env                      # then edit it, see below
+.venv\Scripts\python scripts\dev_db.py start   # downloads portable PostgreSQL + PostGIS (about 400 MB) on first use
+.venv\Scripts\alembic upgrade head
+.venv\Scripts\python -m app.seed
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+```
+
+API documentation is at http://localhost:8000/docs. To make a registered account an administrator, run `.venv\Scripts\python -m app.make_admin EMAIL` in `backend`. Stop the database with `python scripts\dev_db.py stop`.
+
+**If Windows Smart App Control blocks PostGIS** (`could not load library ... postgis-3.dll`), set `ECOSITE_DEV_WITHOUT_POSTGIS=true` in `backend/.env` before the first migration. Geometry is then stored as GeoJSON. All GIS analysis runs in Python and is unaffected. This mode is for development only and is refused in production. Moving to PostGIS means creating a new database.
+
+## Deploy it
+
+You need a Linux server with Docker, at least 4 GB of memory, and a domain name that points to it. Open ports 80 and 443.
+
+```bash
+git clone https://github.com/evolutionist-abazaami/Eco-Site.git && cd Eco-Site
+cp .env.example .env             # fill in the passwords, secret, domain and email settings
+docker compose up --build -d     # PostGIS, migrations, API, analysis worker and web server
+```
+
+With `SITE_ADDRESS` set to your domain, Caddy gets and renews the HTTPS certificate. To try it on your own computer, leave `SITE_ADDRESS=:80` and open http://localhost.
+
+**Administrator.** Register your account in the app, then run this on the server. Registering never grants the role.
+
+```bash
+docker compose exec api python -m app.make_admin you@example.org
+```
+
+**Update:** `git pull && docker compose up --build -d`. Migrations run first.
+
+**Back up** both the database and the uploaded files, and copy them off the server:
+
+```bash
+docker compose exec -T db pg_dump -U postgres -Fc ecosite > ecosite.dump
+docker compose exec -T api tar -cz -C /storage . > storage.tar.gz
+```
+
+**Before real use:** replace the demonstration datasets and illustrative thresholds with sourced ones, configure email so people can reset passwords, and check that your expected traffic is within the [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/). Run one `api` container: the sign-in limit is counted in memory. Analyses can be scaled with `docker compose up -d --scale worker=2`.
+
+## Configuration
+
+| Variable | Purpose |
+|---|---|
+| `ECOSITE_SECRET_KEY` | Signs access tokens. Required in production, at least 32 characters |
+| `SITE_ADDRESS`, `PUBLIC_URL` | Docker only. The domain to serve, and the address used in emailed links |
+| `ECOSITE_SMTP_*` | Sends password-reset email. In development, links go to the API log instead |
+| `VITE_SATELLITE_TILES` | Optional satellite basemap from a provider you hold a licence for |
+
+`.env.example` is for Docker. `backend/.env.example` and `frontend/.env.example` are for development.
+
+## Method
+
+1. The study area is projected to its UTM zone and covered with a square grid, padded so nearby features outside the boundary count.
+2. Each dataset is reprojected and aligned to the grid. Distances are Euclidean. Slope uses Horn's method.
+3. Each criterion becomes a score from 1 to 5 by threshold classes, a linear scale or per-category scores. Rules that contradict the criterion's direction are refused.
+4. AHP weights are the principal eigenvector of the pairwise matrix (or its geometric-mean approximation). `CI = (λmax − n)/(n − 1)`, `CR = CI/RI`, with Saaty's (1980) random index. A CR of 0.10 or more must be accepted explicitly.
+5. `S = Σ(wᵢ × xᵢ)`. Exclusion rules then override the score. A cell with a missing value becomes NoData, never zero.
+6. Candidate areas are connected regions above a minimum size, ranked by mean score.
+7. Sensitivity runs recalculate from the stored scores and never change the original analysis.
+
+Every analysis stores its complete configuration, dataset checksums and output checksums.
+
+**The default thresholds are illustrative.** They are not taken from any regulation. Replace each one and record its source; the interface and reports flag it until you do.
+
+## Structure
+
+```
+backend/app/engine/     AHP and raster analysis. No web or database code
+backend/app/services/   Dataset validation, job runner, rendering, PDF, demonstration data
+backend/app/routers/    REST API
+backend/migrations/     Schema and row-level security
+frontend/src/           React application. Displays results; never calculates them
+```
+
+Analyses are queued in PostgreSQL (`FOR UPDATE SKIP LOCKED`) and run by a worker thread or by separate `python -m app.worker` processes, so Redis and Celery are not needed. The API connects as `ecosite_app`, which does not own the tables, so row-level security applies to every query.
+
+## Tests
+
+```powershell
+cd backend;  .venv\Scripts\python -m pytest       # needs the database running
+cd frontend; npm test; npm run lint; npm run build
+cd frontend; npm run test:e2e                      # needs both servers; uses Microsoft Edge
+```
+
+On Windows, open the folder with a capital drive letter (`C:\`), or Vitest cannot find its tests.
+
+## Demonstration data
+
+**Create demonstration** builds a workspace for Ejisu Municipal. The boundary is real; all eleven datasets are synthetic and labelled so on screen, in exports and in reports. Replace them on the Datasets and Criteria pages.
+
+Sources of open data to evaluate: ESA WorldCover (land cover; the default codes match), Copernicus DEM (elevation), OpenStreetMap (roads, water, settlements), WorldPop (population), ISRIC SoilGrids (soil) and WDPA (protected areas). Check each licence. Boundary sources are listed in `backend/data/boundaries/SOURCES.md`.
