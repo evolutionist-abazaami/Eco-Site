@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
+from ..config import settings
 from ..db import (
     CRITERION_COLUMNS,
     AHPConfiguration,
@@ -120,6 +121,11 @@ def run_analysis(analysis_id: uuid.UUID, db: Db):
         raise HTTPException(409, "This analysis is already queued, running or completed. Create a new analysis to change it.")
     audit(db, "analysis.queued", "analysis", a.id)
     db.commit()
+    if settings.inline_jobs:
+        # Someone else's job may be first in the queue, so continue until this one was taken.
+        while db.scalar(select(Analysis.status).where(Analysis.id == a.id)) == "pending" and runner.work_once():
+            db.rollback()
+        db.rollback()
     db.refresh(a)
     return summary(a)
 
@@ -244,7 +250,7 @@ def export(analysis_id: uuid.UUID, name: str, db: Db):
     a = analysis_or_404(db, analysis_id, completed=True)
     prefix = "DEMO_" if a.uses_synthetic else ""
     if name in ("suitability.tif", "classes.tif", "scores.tif"):
-        return FileResponse(runner.folder(a.id) / name, media_type="image/tiff", filename=prefix + name)
+        return FileResponse(storage.fetch(runner.folder(a.id) / name), media_type="image/tiff", filename=prefix + name)
     note = "Synthetic demonstration data, not research findings" if a.uses_synthetic else "Preliminary planning output, not regulatory approval"
     if name == "candidates.geojson":
         body = json.dumps({"type": "FeatureCollection", "name": a.name, "note": note, "features": [candidate_out(c) for c in candidates_of(db, a.id)]})

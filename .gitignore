@@ -10,3 +10,4 @@ __pycache__/
 storage/
 *.log
 frontend/e2e/output/
+.vercel

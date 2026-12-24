@@ -28,6 +28,7 @@ def generate(body: ReportIn, db: Db, user: User):
     report_id = uuid.uuid4()
     key = f"analyses/{a.id}/reports/{report_id}.pdf"
     report.build(a, ws, candidates_of(db, a.id), runs, body.title, storage.path(key))
+    storage.publish(key)
     r = Report(id=report_id, analysis_id=a.id, created_by=user.id, title=body.title, storage_key=key, size_bytes=storage.path(key).stat().st_size)
     db.add(r)
     audit(db, "report.generated", "report", r.id, title=r.title)
@@ -55,7 +56,7 @@ def _get(db, report_id) -> Report:
 def download(report_id: uuid.UUID, db: Db):
     r = _get(db, report_id)
     name = re.sub(r"[^\w-]+", "-", r.title).strip("-") or "report"
-    return FileResponse(storage.path(r.storage_key), media_type="application/pdf", filename=f"{name}.pdf")
+    return FileResponse(storage.fetch(storage.path(r.storage_key)), media_type="application/pdf", filename=f"{name}.pdf")
 
 
 @router.delete("/{report_id}", status_code=204)

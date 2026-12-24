@@ -33,7 +33,31 @@ API documentation is at http://localhost:8000/docs. To make a registered account
 
 **If Windows Smart App Control blocks PostGIS** (`could not load library ... postgis-3.dll`), set `ECOSITE_DEV_WITHOUT_POSTGIS=true` in `backend/.env` before the first migration. Geometry is then stored as GeoJSON. All GIS analysis runs in Python and is unaffected. This mode is for development only and is refused in production. Moving to PostGIS means creating a new database.
 
-## Deploy it
+## Host it on Vercel (free)
+
+`vercel.json` runs the website and the API container in one Vercel project. The database is Neon, which includes PostGIS. Vercel has no permanent disk, so uploaded and calculated files are stored in the database.
+
+1. In the Vercel project, add **Neon** from the Marketplace and choose the Frankfurt region, the same as the API.
+2. Prepare the database, from `backend`, with Neon's direct (not pooled) connection string and a new random password:
+   `OWNER_DATABASE_URL=... APP_PASSWORD=... python scripts/setup_hosted_db.py`
+3. Set these environment variables in Vercel, then deploy:
+
+| Variable | Value |
+|---|---|
+| `PORT` | `8000` |
+| `ECOSITE_ENVIRONMENT` | `production` |
+| `ECOSITE_DATABASE_URL` | `postgresql+pg8000://ecosite_app:APP_PASSWORD@HOST/DATABASE` |
+| `ECOSITE_DATABASE_SSL`, `ECOSITE_INLINE_JOBS` | `true` |
+| `ECOSITE_STORAGE` | `database` |
+| `ECOSITE_STORAGE_DIR` | `/tmp/storage` |
+| `ECOSITE_ROOT_PATH` | `/api` |
+| `ECOSITE_SECRET_KEY` | A random value of at least 32 characters |
+| `ECOSITE_FRONTEND_URL` | The site's address |
+| `ECOSITE_MAX_UPLOAD_MB`, `ECOSITE_USER_QUOTA_MB` | `25`, `100` |
+
+Limits of the free plans: 1 GB of database storage and 5 GB of database traffic a month, 5 minutes for one analysis, and a slower first visit after a quiet period. Vercel's free plan is for non-commercial use.
+
+## Deploy it on your own server
 
 You need a Linux server with Docker, at least 4 GB of memory, and a domain name that points to it. Open ports 80 and 443.
 
@@ -71,7 +95,7 @@ docker compose run --rm -T --no-deps api tar -xz -C /storage < storage.tar.gz
 docker compose up -d
 ```
 
-**Before real use:** check the data in the field and get judgments from your own experts, configure email so people can reset passwords, and check that your expected traffic is within the [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/). Run one `api` container: the sign-in limit is counted in memory. Analyses can be scaled with `docker compose up -d --scale worker=2`.
+**Before real use:** check the data in the field and get judgments from your own experts, configure email so people can reset passwords, and check that your expected traffic is within the [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/). Analyses can be scaled with `docker compose up -d --scale worker=2`.
 
 ## Configuration
 

@@ -3,7 +3,7 @@ import { Download, UploadCloud } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import MapView, { boundsOf, type MapLayer } from '@/components/MapView'
 import { Alert, Badge, Button, Card, Check, ConfirmButton, Dialog, Empty, Field, Input, Loading, PageHeader, Select, StatusBadge, useTitle } from '@/components/ui'
-import { api, download } from '@/lib/api'
+import { api, download, uploadDataset } from '@/lib/api'
 import { useSession, useWorkspace } from '@/lib/session'
 import type { Dataset, Preview } from '@/lib/types'
 import { bytes, CATEGORIES, categoryLabel, cn, compact, date, errorText } from '@/lib/utils'
@@ -36,7 +36,7 @@ const CategoryOptions = () => <>{Object.entries(CATEGORIES).map(([k, v]) => <opt
 
 function UploadDialog({ file, onClose, onDone }: { file: File; onClose: () => void; onDone: (d: Dataset) => void }) {
   const { workspaceId } = useSession(), client = useQueryClient()
-  const m = useMutation({ mutationFn: (f: FormData) => api.post<Dataset>('/datasets/upload', f), onSuccess: async (d) => { await client.invalidateQueries({ queryKey: ['datasets'] }); client.invalidateQueries({ queryKey: ['workspace'] }); onDone(d) } })
+  const m = useMutation({ mutationFn: (f: FormData) => uploadDataset<Dataset>(f), onSuccess: async (d) => { await client.invalidateQueries({ queryKey: ['datasets'] }); client.invalidateQueries({ queryKey: ['workspace'] }); onDone(d) } })
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); const f = new FormData(e.currentTarget)
     for (const k of ['acquisition_date', 'required_attribute']) if (!f.get(k)) f.delete(k)

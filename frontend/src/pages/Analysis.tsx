@@ -44,7 +44,8 @@ function Wizard({ ws, criteria, datasets, configs }: { ws: WorkspaceDetail; crit
   const run = useMutation({
     mutationFn: async () => {
       const a = await api.post<AnalysisSummary>('/analysis', { workspace_id: ws.id, name, objective, ahp_configuration_id: config!.id, constraint_codes: excluding, processing: p, accept_inconsistent: accept })
-      await api.post(`/analysis/${a.id}/run`); return a
+      // Some hosts answer only when the analysis is done. The results page follows its progress.
+      await Promise.race([api.post(`/analysis/${a.id}/run`), new Promise((r) => setTimeout(r, 2000))]); return a
     }, onSuccess: async (a) => { await client.invalidateQueries({ queryKey: ['analyses'] }); go(`/app/results/${a.id}`) },
   })
   const cells = ws.area_km2 ? (ws.area_km2 * 1e6) / p.resolution_m ** 2 : 0

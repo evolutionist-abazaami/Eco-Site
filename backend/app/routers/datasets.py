@@ -2,6 +2,7 @@
 import base64
 import json
 import logging
+import tempfile
 import uuid
 from datetime import date
 from pathlib import Path
@@ -10,15 +11,17 @@ from typing import Annotated, BinaryIO
 import geopandas as gpd
 import numpy as np
 import rasterio
-from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request, UploadFile
+from fastapi import Path as PathParam
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from shapely.geometry import shape
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..config import settings
 from ..db import Dataset, Workspace, audit, session_for
 from ..schemas import DatasetCategory, DatasetUpdate, ValidateDataset
-from ..security import Db, User, workspace_or_404
+from ..security import Analyst, Db, User, workspace_or_404
 from ..services import ingest, render, storage
 
 router = APIRouter(prefix="/datasets", tags=["Datasets"])
@@ -37,6 +40,10 @@ def create_dataset(db, workspace_id, user_id, stream: BinaryIO, filename: str, *
     suffix = Path(filename).suffix.lower()
     if suffix not in ingest.FORMATS:
         raise HTTPException(415, f"'{suffix or filename}' is not supported. Use GeoJSON, zipped shapefile, GeoPackage, GeoTIFF or CSV.")
+    if settings.user_quota_mb:
+        used = db.scalar(select(func.coalesce(func.sum(Dataset.size_bytes), 0)).where(Dataset.uploaded_by == user_id))
+        if used > settings.user_quota_mb * 1024 ** 2:
+            raise HTTPException(413, f"You have used your {settings.user_quota_mb} MB of storage. Delete datasets you no longer need.")
     dataset_id = uuid.uuid4()
     key = f"datasets/{workspace_id}/{dataset_id}/original{suffix}"
     try:
@@ -63,7 +70,7 @@ def process(dataset_id: uuid.UUID, user_id: uuid.UUID, assigned_crs: str | None 
         db.commit()
         db.refresh(d)
         area = db.scalar(select(Workspace.study_area).where(Workspace.id == d.workspace_id))
-        source = storage.path(d.storage_key)
+        source = storage.fetch(storage.path(d.storage_key))
         attribute = attribute or d.meta.get("required_attribute")
         try:
             r = ingest.inspect(source, d.file_format, source.with_name("processed"), shape(area) if area else None,
@@ -81,6 +88,7 @@ def process(dataset_id: uuid.UUID, user_id: uuid.UUID, assigned_crs: str | None 
         d.processed_key = None
         if r["processed"] and r["status"] == "ready":
             d.processed_key = r["processed"].relative_to(settings.storage_dir.resolve()).as_posix()
+            storage.publish(d.processed_key)
             d.meta = {**d.meta, "processed_sha256": storage.sha256(d.processed_key)}
         db.commit()
 
@@ -94,18 +102,56 @@ def dataset_or_404(db, dataset_id, edit=False) -> Dataset:
     return d
 
 
+@router.put("/upload-parts/{upload_id}/{index}", status_code=204)
+async def upload_part(upload_id: uuid.UUID, index: Annotated[int, PathParam(ge=0, le=99)], request: Request, user: Analyst):
+    """Receive one piece of a large file. Send the pieces, then call upload with their count."""
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > storage.PART:
+            raise HTTPException(413, "Each piece can be at most 4 MB.")
+    try:
+        await run_in_threadpool(storage.save_part, user.id, upload_id, index, bytes(data))
+    except storage.TooLarge as exc:
+        raise HTTPException(413, f"The file is larger than {settings.max_upload_mb} MB.") from exc
+
+
 @router.post("/upload", status_code=201)
-def upload(file: UploadFile, workspace_id: Annotated[uuid.UUID, Form()], category: Annotated[DatasetCategory, Form()], db: Db,
+def upload(workspace_id: Annotated[uuid.UUID, Form()], category: Annotated[DatasetCategory, Form()], db: Db,
            user: User, tasks: BackgroundTasks, name: Annotated[str, Form(max_length=200)] = "",
            data_source: Annotated[str, Form(max_length=2000)] = "", licence: Annotated[str, Form(max_length=500)] = "",
            acquisition_date: Annotated[date | None, Form()] = None, is_synthetic: Annotated[bool, Form()] = False,
-           required_attribute: Annotated[str | None, Form()] = None):
+           required_attribute: Annotated[str | None, Form()] = None, file: UploadFile | None = None,
+           upload_id: Annotated[uuid.UUID | None, Form()] = None, parts: Annotated[int, Form(ge=1, le=100)] = 1,
+           filename: Annotated[str, Form(max_length=255)] = ""):
+    """Add a dataset from ``file``, or from pieces already sent to upload-parts."""
     workspace_or_404(db, workspace_id, edit=True)
-    filename = file.filename or "file"
-    d = create_dataset(db, workspace_id, user.id, file.file, filename, name=name.strip() or Path(filename).stem, category=category,
-                       data_source=data_source, licence=licence, acquisition_date=acquisition_date, is_synthetic=is_synthetic)
-    tasks.add_task(process, d.id, user.id, attribute=required_attribute or None)
+    if (file is None) == (upload_id is None):
+        raise HTTPException(422, "Send either a file or an upload_id.")
+    if file is not None:
+        d = _add(db, user, file.file, file.filename or "file", workspace_id, name, category, data_source, licence, acquisition_date, is_synthetic)
+    else:
+        with tempfile.TemporaryFile() as whole:
+            try:
+                storage.join_parts(user.id, upload_id, parts, whole, settings.max_upload_mb * 1024 ** 2)
+                d = _add(db, user, whole, filename or "file", workspace_id, name, category, data_source, licence, acquisition_date, is_synthetic)
+            except FileNotFoundError as exc:
+                raise HTTPException(422, "Part of the file did not arrive. Upload it again.") from exc
+            except storage.TooLarge as exc:
+                raise HTTPException(413, f"The file is larger than {settings.max_upload_mb} MB.") from exc
+            finally:
+                storage.delete_parts(user.id, upload_id)
+    if settings.inline_jobs:
+        process(d.id, user.id, attribute=required_attribute or None)
+        db.refresh(d)
+    else:
+        tasks.add_task(process, d.id, user.id, attribute=required_attribute or None)
     return dataset_out(d)
+
+
+def _add(db, user, stream, filename, workspace_id, name, category, data_source, licence, acquisition_date, is_synthetic) -> Dataset:
+    return create_dataset(db, workspace_id, user.id, stream, filename, name=name.strip() or Path(filename).stem, category=category,
+                       data_source=data_source, licence=licence, acquisition_date=acquisition_date, is_synthetic=is_synthetic)
 
 
 @router.get("")
@@ -162,7 +208,7 @@ def preview(dataset_id: uuid.UUID, db: Db):
     d = dataset_or_404(db, dataset_id)
     if d.status != "ready" or not d.processed_key:
         raise HTTPException(409, "The dataset must pass validation before it can be previewed.")
-    source = storage.path(d.processed_key)
+    source = storage.fetch(storage.path(d.processed_key))
     if d.kind == "vector":
         frame = gpd.read_file(source, rows=PREVIEW_FEATURES).to_crs(4326)
         x0, y0, x1, y1 = frame.total_bounds
@@ -185,4 +231,4 @@ def preview(dataset_id: uuid.UUID, db: Db):
 @router.get("/{dataset_id}/download")
 def download(dataset_id: uuid.UUID, db: Db):
     d = dataset_or_404(db, dataset_id)
-    return FileResponse(storage.path(d.storage_key), filename=d.original_filename)
+    return FileResponse(storage.fetch(storage.path(d.storage_key)), filename=d.original_filename)
