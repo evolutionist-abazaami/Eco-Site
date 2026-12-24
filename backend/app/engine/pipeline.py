@@ -12,7 +12,7 @@ from .grid import (
     EngineError,
     Grid,
     attribute_raster,
-    distance,
+    distance_to,
     load_raster,
     load_vector,
     make_grid,
@@ -55,6 +55,14 @@ class Result:
     warnings: list[str] = field(default_factory=list)
 
 
+def reach(c: Criterion) -> float:
+    """The largest distance any of the criterion's rules mentions."""
+    rule = c.standardisation or {}
+    limits = [v for row in rule.get("classes", []) for v in (row.get("min"), row.get("max"))]
+    limits += [rule.get("min"), rule.get("max"), (c.exclusion or {}).get("value")]
+    return max((float(v) for v in limits if isinstance(v, (int, float))), default=0.0)
+
+
 def derive(c: Criterion, grid: Grid) -> tuple[np.ndarray, list[str] | None]:
     """Turn a source dataset into the criterion's raw value raster."""
     need = {"distance": "vector", "presence": "vector", "attribute": "vector",
@@ -62,7 +70,7 @@ def derive(c: Criterion, grid: Grid) -> tuple[np.ndarray, list[str] | None]:
     if need and c.kind != need:
         raise EngineError(f"{c.name} needs a {need} dataset, but a {c.kind} dataset is assigned.")
     if c.derivation == "distance":
-        return distance(load_vector(c.path, grid), grid), None
+        return distance_to(c.path, grid, reach(c)), None
     if c.derivation == "presence":
         return presence(load_vector(c.path, grid), grid).astype("float32"), None
     if c.derivation == "slope":

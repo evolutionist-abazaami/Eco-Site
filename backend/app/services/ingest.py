@@ -24,6 +24,7 @@ FORMATS = {".geojson": "GeoJSON", ".json": "GeoJSON", ".zip": "Shapefile ZIP", "
 MAX_UNZIPPED = 2 * 1024 ** 3
 LON, LAT = ("longitude", "lon", "long", "lng"), ("latitude", "lat")
 WKT = ("wkt", "geometry", "geom", "the_geom")
+NEARBY_DEG = 0.6  # about 65 km: far enough for an airport that serves the district
 
 
 class Invalid(ValueError):
@@ -149,7 +150,9 @@ def inspect(path: Path, file_format: str, processed: Path, study_area: BaseGeome
         issues.append(issue("error", exc.code, str(exc)))
     if out["extent"] is not None and study_area is not None:
         extent = out["extent"]
-        if not extent.intersects(study_area):
+        if out["kind"] == "vector" and 0 < extent.distance(study_area) < NEARBY_DEG:
+            issues.append(issue("warning", "only_nearby", "Every feature lies outside the study area. The dataset is only useful for distances."))
+        elif not extent.intersects(study_area):
             issues.append(issue("error", "outside_study_area", "The dataset lies entirely outside the study area."))
         elif out["kind"] == "raster" and not extent.buffer(1e-6).covers(study_area):
             share = 100 * extent.intersection(study_area).area / study_area.area

@@ -11,7 +11,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
 Password = Annotated[str, StringConstraints(min_length=10, max_length=128)]
 DatasetCategory = Literal["admin", "roads", "settlements", "water", "landcover", "elevation", "soil", "protected",
-                          "population", "flood", "groundwater", "accessibility", "other"]
+                          "population", "flood", "groundwater", "accessibility", "airport", "other"]
 
 
 class Body(BaseModel):

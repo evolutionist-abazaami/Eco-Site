@@ -24,7 +24,7 @@ export const CATEGORIES: Record<string, { label: string; color: string }> = {
   soil: { label: 'Soil characteristics', color: '#A16207' }, protected: { label: 'Protected areas', color: '#047857' },
   population: { label: 'Population density', color: '#BE185D' }, flood: { label: 'Flood-risk areas', color: '#0E7490' },
   groundwater: { label: 'Groundwater vulnerability', color: '#4338CA' }, accessibility: { label: 'Accessibility', color: '#C2410C' },
-  other: { label: 'Other', color: '#475569' },
+  airport: { label: 'Airports', color: '#6D28D9' }, other: { label: 'Other', color: '#475569' },
 }
 export const categoryLabel = (c: string) => CATEGORIES[c]?.label ?? c
 

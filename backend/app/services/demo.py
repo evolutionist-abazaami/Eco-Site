@@ -84,6 +84,7 @@ def build(area: BaseGeometry, folder: Path, seed: int = 2024) -> list[dict]:
     cover[town_d == 0] = 50
     reserve = noise(24) > 0.86
     flood = (river_d < 350) & (noise(8) > 0.4)
+    airport = roads[0].interpolate(0.04, normalized=True).buffer(500)
     layers = [
         ("water", vector("rivers.geojson", rivers), "Rivers", None),
         ("roads", vector("roads.geojson", roads, road_class=["primary", "secondary", "secondary", "tertiary", "tertiary"]), "Roads", None),
@@ -97,6 +98,7 @@ def build(area: BaseGeometry, folder: Path, seed: int = 2024) -> list[dict]:
          "Groundwater vulnerability index", None),
         ("population", raster("population.tif", 40 + 2500 * np.exp(-town_d / 500) * (0.5 + noise(10))), "Population density", None),
         ("accessibility", raster("accessibility.tif", 3 + road_d / 160 + 6 * noise(12)), "Travel time", None),
+        ("airport", vector("airport.geojson", [airport]), "Airport", None),
     ]
     return [{"category": c, "path": p, "name": f"[SYNTHETIC] {n}", "attribute": a} for c, p, n, a in layers]
 

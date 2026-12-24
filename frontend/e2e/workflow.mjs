@@ -25,7 +25,7 @@ const mapDrawn = async () => {
 }
 const nav = async (label) => { await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: label, exact: true }).click(); await settle() }
 
-await step('landing page', async () => { await page.goto(APP); await page.getByRole('heading', { level: 1 }).waitFor(); await settle(); await shot('01-landing', true) })
+await step('landing page', async () => { await page.goto(APP); await page.getByRole('heading', { level: 1 }).waitFor(); await settle(); await page.getByRole('button', { name: 'Sunyani Municipal' }).click(); await page.getByRole('img', { name: /^Suitability map of Sunyani Municipal/ }).waitFor(); await settle(); await shot('01-landing', true) })
 await step('protected page redirects to sign-in', async () => { await page.goto(`${APP}/app/map`); await page.waitForURL('**/login') })
 await step('register', async () => {
   await page.goto(`${APP}/register`)
@@ -61,8 +61,10 @@ await step('analysis wizard', async () => {
   await page.getByText('Why this score?').waitFor({ timeout: 60_000 })
 })
 await step('explain a location', async () => {
-  await settle(); const box = await page.getByRole('application').boundingBox(); await page.mouse.click(box.x + box.width * 0.57, box.y + box.height * 0.32)
-  await page.getByRole('columnheader', { name: 'Adds' }).waitFor(); await settle(); await mapDrawn(); await shot('10-results', true)
+  await settle(); const box = await page.getByRole('application').boundingBox(), table = page.getByRole('columnheader', { name: 'Adds' })
+  // On a slow computer the map may still be moving to the study area, so click again if nothing was found.
+  for (let i = 0; i < 5 && !(await table.isVisible()); i++) { await page.mouse.click(box.x + box.width * 0.57, box.y + box.height * 0.32); await table.waitFor({ timeout: 3000 }).catch(() => {}) }
+  await table.waitFor(); await settle(); await mapDrawn(); await shot('10-results', true)
 })
 await step('candidate areas', async () => { await page.getByRole('tab', { name: /Candidate areas/ }).click(); await settle(); await mapDrawn(); await shot('11-candidates', true) })
 await step('method', async () => { await page.getByRole('tab', { name: 'Weights and method' }).click(); await shot('12-method') })
